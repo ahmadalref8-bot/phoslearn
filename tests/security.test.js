@@ -114,20 +114,22 @@ test("Tap SAR conversion is exact and webhook hash verification is fail-closed",
   });
 });
 
-test("frontend requires explicit one-time purchase consent and keeps paid AI/community gates", async () => {
+test("frontend records payment-free preorders and keeps paid AI/community gates", async () => {
   const [app, membership, pages] = await Promise.all([
     load("src/App.jsx"),
     load("src/hooks/useMembership.js"),
     load("src/components/PublicPages.jsx"),
   ]);
   assert.match(app, /const \[purchaseConsent, setPurchaseConsent\] = useState\(false\)/);
-  assert.match(app, /purchaseConsent: true/);
-  assert.match(app, /termsVersion: LEGAL_VERSION/);
+  assert.match(app, /fetch\("\/api\/preorder"/);
+  assert.match(app, /contactConsent: true/);
+  assert.doesNotMatch(app, /fetch\("\/api\/checkout"/);
   assert.equal(PURCHASE_TERMS_VERSION, "2026-10-15");
   assert.equal(CHECKOUT_PAYMENT_MODE, "one_time");
   assert.match(pages, /LEGAL_VERSION = "2026-10-15"/);
-  assert.match(app, /١٩ ر\.س مقابل وصول لمدة ٣٠ يومًا/);
-  assert.match(app, /٣٩ ر\.س مقابل وصول لمدة ٩٠ يومًا/);
+  assert.match(app, /١٩ ر\.س لمدة ٣٠ يومًا/);
+  assert.match(app, /٣٩ ر\.س لمدة ٩٠ يومًا/);
+  assert.match(app, /الحجز لا يخصم أي مبلغ ولا يفعّل الباقة/);
   assert.match(app, /fetch\("\/api\/ai"/);
   assert.match(app, /fetch\("\/api\/community"/);
   assert.match(app, /const hasAI = isPaid/);
@@ -138,6 +140,22 @@ test("frontend requires explicit one-time purchase consent and keeps paid AI/com
   assert.match(pages, /\/privacy/);
   assert.match(pages, /\/terms/);
   assert.match(pages, /\/refund-policy/);
+});
+
+test("preorder endpoint requires login, stores admin-only metadata, and protects the export", async () => {
+  const [preorder, adminPage, envExample] = await Promise.all([
+    load("api/preorder.js"),
+    load("src/components/PreorderAdmin.jsx"),
+    load(".env.example"),
+  ]);
+  assert.match(preorder, /requireUser\(req\)/);
+  assert.match(preorder, /app_metadata/);
+  assert.match(preorder, /phos_preorder/);
+  assert.match(preorder, /adminEmails\(\)\.has/);
+  assert.match(preorder, /contactConsent !== true/);
+  assert.doesNotMatch(preorder, /TAP_SECRET_KEY|tapSecretKey/);
+  assert.match(adminPage, /تنزيل Excel CSV/);
+  assert.match(envExample, /PREORDER_ADMIN_EMAILS=phoslearn@gmail\.com/);
 });
 
 test("private benefit configuration is server-only", async () => {
@@ -274,4 +292,5 @@ test("legacy provider implementation, merge markers, and real secrets are absent
     }
   }
 });
+
 

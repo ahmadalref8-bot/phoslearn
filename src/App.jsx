@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import AuthModal from "./components/AuthModal.jsx";
 import ProfileSettings from "./components/ProfileSettings.jsx";
-import { LEGAL_VERSION } from "./components/PublicPages.jsx";
+import PreorderAdmin from "./components/PreorderAdmin.jsx";
 import VisitorFooter from "./components/VisitorFooter.jsx";
 import useMembership from "./hooks/useMembership.js";
 import useProfile from "./hooks/useProfile.js";
@@ -1020,15 +1020,9 @@ export default function PhosApp() {
   const welcomeMsg = composeWelcome(obAns);
   const progressStorageKey = authReady ? `phos-user-v7:${user?.id || "guest"}` : "";
 
-  const beginCheckout = useCallback((uiPlan) => {
+  const beginPreorder = useCallback((uiPlan) => {
     if (!PLAN_CODES[uiPlan]) return;
     setCheckoutError("");
-    if (!session?.access_token) {
-      try { localStorage.setItem("phos-pending-checkout", JSON.stringify({ plan: uiPlan, createdAt: Date.now() })); } catch (e) {}
-      setPaywall(false);
-      setAuthOpen(true);
-      return;
-    }
     if (isPaid) {
       setPaywall(false);
       setPurchasePlan(null);
@@ -1039,15 +1033,14 @@ export default function PhosApp() {
     setPurchasePlan(uiPlan);
     setCheckoutCustomer({ firstName: "", lastName: "", phoneNumber: "" });
     setPurchaseConsent(false);
-  }, [session?.access_token, isPaid]);
+  }, [isPaid]);
 
-  const startCheckout = useCallback(async () => {
-    const uiPlan = purchasePlan;
+  const savePreorder = useCallback(async (uiPlan, customer, consent = true) => {
     const planCode = PLAN_CODES[uiPlan];
-    if (!planCode || !session?.access_token || !purchaseConsent) return;
-    const firstName = checkoutCustomer.firstName.trim().replace(/\s+/g, " ");
-    const lastName = checkoutCustomer.lastName.trim().replace(/\s+/g, " ");
-    const phoneNumber = normalizeSaudiMobile(checkoutCustomer.phoneNumber);
+    if (!planCode || !consent) return;
+    const firstName = customer.firstName.trim().replace(/\s+/g, " ");
+    const lastName = customer.lastName.trim().replace(/\s+/g, " ");
+    const phoneNumber = normalizeSaudiMobile(customer.phoneNumber);
     if (!firstName || firstName.length > 60 || !lastName || lastName.length > 60) {
       setCheckoutError("اكتب الاسم الأول واسم العائلة كما يظهران في بياناتك.");
       return;
@@ -1056,11 +1049,20 @@ export default function PhosApp() {
       setCheckoutError("اكتب رقم جوال سعودي صحيحًا بصيغة 5XXXXXXXX.");
       return;
     }
+    const pending = { plan: uiPlan, customer: { firstName, lastName, phoneNumber }, createdAt: Date.now() };
+    if (!session?.access_token) {
+      try { localStorage.setItem("phos-pending-preorder", JSON.stringify(pending)); } catch (error) {}
+      setPurchasePlan(null);
+      setPaywall(false);
+      setAuthOpen(true);
+      setPaymentNotice({ type: "pending", text: "سجّل الدخول بالبريد الذي تريد أن يصلك عليه إشعار فتح الاشتراك." });
+      return;
+    }
     setCheckoutError("");
     const requestUserId = session.user?.id || null;
     setCheckoutPlan(uiPlan);
     try {
-      const response = await fetch("/api/checkout", {
+      const response = await fetch("/api/preorder", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1068,53 +1070,50 @@ export default function PhosApp() {
         },
         body: JSON.stringify({
           planCode,
-          purchaseConsent: true,
-          termsVersion: LEGAL_VERSION,
-          customer: { firstName, lastName, phoneCountryCode: "966", phoneNumber },
+          firstName,
+          lastName,
+          phoneNumber,
+          contactConsent: true,
         }),
       });
       const data = await response.json().catch(() => ({}));
       if (activeUserIdRef.current !== requestUserId) return;
-      if (response.status === 409 && data.error === "previous_payment_confirmed") {
-        await refreshMembership(session).catch(() => {});
-        if (activeUserIdRef.current !== requestUserId) return;
-        setCheckoutPlan(null);
-        setPurchasePlan(null);
-        setPaywall(false);
-        setPaymentNotice({ type: "success", text: "تم تأكيد عملية سابقة وبدأ اشتراكك ✦" });
-        return;
-      }
-      if (!response.ok || !data.checkoutUrl || !data.orderId) {
+      if (!response.ok) {
         if (response.status === 401) setAuthOpen(true);
-        throw new Error(data.message || "تعذر إنشاء صفحة الدفع.");
+        throw new Error(data.message || "تعذر تسجيل الطلب المسبق.");
       }
-      try { localStorage.removeItem("phos-pending-checkout"); } catch (e) {}
-      try {
-        localStorage.setItem("phos-pending-payment", JSON.stringify({ userId: requestUserId, orderId: data.orderId, createdAt: Date.now() }));
-      } catch (e) {}
-      window.location.assign(data.checkoutUrl);
+      try { localStorage.removeItem("phos-pending-preorder"); } catch (error) {}
+      setPurchasePlan(null);
+      setPaywall(false);
+      setPaymentNotice({ type: "success", text: data.message || "تم تسجيل طلبك المسبق. سنرسل لك عند فتح الاشتراك في 2027 ✦" });
     } catch (error) {
       if (activeUserIdRef.current === requestUserId) {
-        setCheckoutError(error.message || "تعذر فتح صفحة الدفع.");
+        const message = error.message || "تعذر تسجيل الطلب المسبق.";
+        setCheckoutError(message);
+        setPaymentNotice({ type: "cancelled", text: message });
         setCheckoutPlan(null);
       }
     }
-  }, [purchasePlan, session, purchaseConsent, checkoutCustomer, refreshMembership]);
+  }, [session]);
+
+  const submitPreorder = useCallback(() => {
+    if (!purchasePlan || !purchaseConsent) return;
+    savePreorder(purchasePlan, checkoutCustomer, purchaseConsent);
+  }, [purchasePlan, purchaseConsent, checkoutCustomer, savePreorder]);
 
   useEffect(() => {
     if (!session?.access_token || accessLoading || checkoutPlan) return;
-    let pending = "";
+    let pending = null;
     try {
-      const stored = localStorage.getItem("phos-pending-checkout") || "";
-      const parsed = stored.startsWith("{") ? JSON.parse(stored) : { plan: stored, createdAt: 0 };
-      if (Date.now() - Number(parsed.createdAt) <= 30 * 60 * 1000) pending = parsed.plan || "";
-      else localStorage.removeItem("phos-pending-checkout");
-    } catch (e) { try { localStorage.removeItem("phos-pending-checkout"); } catch (ignore) {} }
-    if (PLAN_CODES[pending]) {
-      try { localStorage.removeItem("phos-pending-checkout"); } catch (e) {}
-      beginCheckout(pending);
+      const parsed = JSON.parse(localStorage.getItem("phos-pending-preorder") || "null");
+      if (parsed && Date.now() - Number(parsed.createdAt) <= 24 * 60 * 60 * 1000) pending = parsed;
+      else localStorage.removeItem("phos-pending-preorder");
+    } catch (error) { try { localStorage.removeItem("phos-pending-preorder"); } catch (ignore) {} }
+    if (pending && PLAN_CODES[pending.plan] && pending.customer) {
+      try { localStorage.removeItem("phos-pending-preorder"); } catch (error) {}
+      savePreorder(pending.plan, pending.customer, true);
     }
-  }, [session?.access_token, accessLoading, checkoutPlan, beginCheckout]);
+  }, [session?.access_token, accessLoading, checkoutPlan, savePreorder]);
 
   useEffect(() => {
     if (!session?.access_token) return;
@@ -1691,7 +1690,7 @@ export default function PhosApp() {
         open={authOpen}
         onClose={() => {
           setAuthOpen(false);
-          try { localStorage.removeItem("phos-pending-checkout"); } catch (error) {}
+          try { localStorage.removeItem("phos-pending-preorder"); } catch (error) {}
         }}
         onSend={sendMagicLink}
         onVerifyOtp={verifyEmailOtp}
@@ -1707,8 +1706,8 @@ export default function PhosApp() {
               <div style={{ position: "absolute", width: 130, height: 130, borderRadius: "50%", background: "rgba(255,255,255,0.08)", left: -35, top: -55 }} />
               <button onClick={() => setPaywall(false)} aria-label="إغلاق" style={{ position: "absolute", top: 13, left: 14, width: 32, height: 32, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.16)", color: "#fff", fontSize: 18, cursor: "pointer" }}>×</button>
               <Sparkle size={34} color="#fff" glow={false} />
-              <h3 style={{ fontSize: 23, fontWeight: 700, margin: "10px 0 5px" }}>فوس كامل، بلا حدود</h3>
-              <div style={{ fontSize: 13.5, opacity: 0.84 }}>تدريب، شرح ذكي، تقرير أداء، ومجتمع المشتركين.</div>
+              <h3 style={{ fontSize: 23, fontWeight: 700, margin: "10px 0 5px" }}>احجز باقتك في فوس</h3>
+              <div style={{ fontSize: 13.5, opacity: 0.84 }}>طلب مسبق بدون دفع، ونراسلك عند فتح الاشتراك في 2027.</div>
             </div>
 
             <div style={{ padding: "18px 18px 20px" }}>
@@ -1721,35 +1720,35 @@ export default function PhosApp() {
               {profile && profile.when && <div style={{ background: "#FFF8E8", color: "#8A5A08", borderRadius: 13, padding: "9px 12px", fontSize: 12, fontWeight: 700, marginBottom: 11 }}>اختبارك «{prTxt(profile.when)}»، اختر المدة الأنسب لك.</div>}
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, alignItems: "stretch" }}>
-                <button disabled={Boolean(checkoutPlan)} onClick={() => beginCheckout("season")} style={{ width: "100%", textAlign: "center", border: `2px solid ${C.cobalt}`, background: C.bgSoft, color: C.ink, borderRadius: 18, padding: "20px 16px", minHeight: 132, fontFamily: "inherit", cursor: checkoutPlan ? "wait" : "pointer", opacity: checkoutPlan ? 0.65 : 1, position: "relative" }}>
+                <button disabled={Boolean(checkoutPlan)} onClick={() => beginPreorder("season")} style={{ width: "100%", textAlign: "center", border: `2px solid ${C.cobalt}`, background: C.bgSoft, color: C.ink, borderRadius: 18, padding: "20px 16px", minHeight: 132, fontFamily: "inherit", cursor: checkoutPlan ? "wait" : "pointer", opacity: checkoutPlan ? 0.65 : 1, position: "relative" }}>
                   <span style={{ position: "absolute", top: -9, left: 14, background: C.gold, color: "#fff", borderRadius: 999, padding: "3px 9px", fontSize: 10.5, fontWeight: 700 }}>الأفضل قيمة</span>
                   <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>وصول ٩٠ يومًا</span>
                   <b style={{ display: "block", color: C.cobalt, fontSize: 25, marginTop: 7 }}>٣٩ ر.س</b>
-                  <span style={{ display: "block", marginTop: 5, fontSize: 11.5, opacity: 0.65 }}>دفعة واحدة · وفّر ٣٢٪</span>
+                  <span style={{ display: "block", marginTop: 5, fontSize: 11.5, opacity: 0.65 }}>الدفع لاحقًا · وفّر ٣٢٪</span>
                 </button>
 
-                <button disabled={Boolean(checkoutPlan)} onClick={() => beginCheckout("month")} style={{ width: "100%", textAlign: "center", border: `1px solid ${C.bgSoft}`, background: "#FAF8FF", color: C.ink, borderRadius: 18, padding: "20px 16px", minHeight: 126, fontFamily: "inherit", cursor: checkoutPlan ? "wait" : "pointer", opacity: checkoutPlan ? 0.65 : 1 }}>
+                <button disabled={Boolean(checkoutPlan)} onClick={() => beginPreorder("month")} style={{ width: "100%", textAlign: "center", border: `1px solid ${C.bgSoft}`, background: "#FAF8FF", color: C.ink, borderRadius: 18, padding: "20px 16px", minHeight: 126, fontFamily: "inherit", cursor: checkoutPlan ? "wait" : "pointer", opacity: checkoutPlan ? 0.65 : 1 }}>
                   <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>وصول ٣٠ يومًا</span>
                   <b style={{ display: "block", color: C.cobalt, fontSize: 25, marginTop: 7 }}>١٩ ر.س</b>
-                  <span style={{ display: "block", marginTop: 5, fontSize: 11.5, opacity: 0.65 }}>دفعة واحدة</span>
+                  <span style={{ display: "block", marginTop: 5, fontSize: 11.5, opacity: 0.65 }}>الدفع لاحقًا</span>
                 </button>
               </div>
 
-              {checkoutPlan && <div style={{ color: C.cobalt, fontSize: 12.5, fontWeight: 700, textAlign: "center", marginTop: 10 }}>جارٍ تجهيز الاشتراك…</div>}
+              {checkoutPlan && <div style={{ color: C.cobalt, fontSize: 12.5, fontWeight: 700, textAlign: "center", marginTop: 10 }}>جارٍ تسجيل طلبك…</div>}
               {checkoutError && <div role="alert" style={{ color: C.bad, fontSize: 12.5, fontWeight: 700, marginTop: 10, textAlign: "center" }}>{checkoutError}</div>}
-              <div style={{ fontSize: 11.5, opacity: 0.62, marginTop: 12, lineHeight: 1.75, textAlign: "center" }}>دفعة واحدة فقط، ولا يحدث أي تجديد تلقائي.</div>
+              <div style={{ fontSize: 11.5, opacity: 0.62, marginTop: 12, lineHeight: 1.75, textAlign: "center" }}>لن يُخصم منك شيء الآن، ولن تبدأ مدة الباقة إلا بعد الدفع والتفعيل لاحقًا.</div>
             </div>
           </div>
         </div>
       )}
       {purchasePlan && (
         <div style={{ position: "absolute", inset: 0, background: "rgba(36,27,77,0.58)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 72, padding: 18, overflowY: "auto" }} onClick={() => !checkoutPlan && setPurchasePlan(null)}>
-          <form onSubmit={(e) => { e.preventDefault(); startCheckout(); }} onClick={(e) => e.stopPropagation()} style={{ background: C.card, borderRadius: 24, padding: "24px 20px", maxWidth: 390, width: "100%", textAlign: "right", animation: "popIn .3s ease both" }}>
-            <h3 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 6px" }}>بيانات شراء مدة الوصول</h3>
+          <form onSubmit={(e) => { e.preventDefault(); submitPreorder(); }} onClick={(e) => e.stopPropagation()} style={{ background: C.card, borderRadius: 24, padding: "24px 20px", maxWidth: 390, width: "100%", textAlign: "right", animation: "popIn .3s ease both" }}>
+            <h3 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 6px" }}>تسجيل طلب مسبق</h3>
             <div style={{ color: C.cobalt, fontWeight: 700, fontSize: 14, marginBottom: 14 }}>
               {purchasePlan === "month" ? "١٩ ر.س مقابل ٣٠ يومًا" : "٣٩ ر.س مقابل ٩٠ يومًا"}
             </div>
-            <div style={{ fontSize: 12.5, opacity: 0.72, lineHeight: 1.8, marginBottom: 12 }}>الاسم والجوال مطلوبان لإتمام عملية الدفع، ولا تُحفظ هذه الحقول في جهازك.</div>
+            <div style={{ background: "#E8FAF3", color: "#11745A", borderRadius: 12, padding: "9px 11px", fontSize: 12.5, fontWeight: 700, lineHeight: 1.7, marginBottom: 12 }}>لا يوجد دفع الآن. سنحفظ اختيارك ونتواصل معك عند فتح الاشتراك في 2027.</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <label style={{ fontSize: 12.5, fontWeight: 700 }}>الاسم الأول
                 <input required maxLength={60} autoComplete="given-name" value={checkoutCustomer.firstName} onChange={(e) => setCheckoutCustomer((v) => ({ ...v, firstName: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", marginTop: 5, border: `1.5px solid ${C.bgSoft}`, borderRadius: 11, padding: "10px 11px", fontFamily: "inherit", fontSize: 14 }} />
@@ -1766,18 +1765,33 @@ export default function PhosApp() {
             </label>
             <label style={{ display: "flex", alignItems: "flex-start", gap: 9, background: C.bgSoft, borderRadius: 14, padding: 12, marginTop: 14, cursor: "pointer", fontSize: 12.5, fontWeight: 600, lineHeight: 1.8 }}>
               <input type="checkbox" checked={purchaseConsent} onChange={(e) => setPurchaseConsent(e.target.checked)} style={{ width: 18, height: 18, marginTop: 3, accentColor: C.cobalt, flex: "0 0 auto" }} />
-              <span>أوافق على دفع {purchasePlan === "month" ? "١٩ ر.س مقابل وصول لمدة ٣٠ يومًا" : "٣٩ ر.س مقابل وصول لمدة ٩٠ يومًا"}. هذه دفعة واحدة، ولا تُحفظ وسيلة الدفع ولا يحدث تجديد تلقائي.</span>
+              <span>أوافق على تسجيل رغبتي في باقة {purchasePlan === "month" ? "١٩ ر.س لمدة ٣٠ يومًا" : "٣٩ ر.س لمدة ٩٠ يومًا"}، وعلى التواصل معي عبر بريد حسابي أو رقم الجوال عند فتح الاشتراك. الحجز لا يخصم أي مبلغ ولا يفعّل الباقة.</span>
             </label>
-            <div style={{ fontSize: 11.5, lineHeight: 1.7, marginTop: 9, opacity: 0.7 }}>بالاستمرار أوافق على <a href="/terms" target="_blank" rel="noreferrer" style={{ color: C.cobalt }}>الشروط والأحكام</a> و<a href="/privacy" target="_blank" rel="noreferrer" style={{ color: C.cobalt }}>سياسة الخصوصية</a> وأطّلع على <a href="/refund-policy" target="_blank" rel="noreferrer" style={{ color: C.cobalt }}>سياسة المدفوعات والاسترداد</a>.</div>
+            <div style={{ fontSize: 11.5, lineHeight: 1.7, marginTop: 9, opacity: 0.7 }}>سيصل إشعار فتح الاشتراك إلى البريد الذي تسجّل به دخولك. بالاستمرار أوافق على <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: C.cobalt }}>سياسة الخصوصية</a>.</div>
             {checkoutError && <div role="alert" style={{ color: C.bad, fontSize: 12.5, fontWeight: 700, marginTop: 9 }}>{checkoutError}</div>}
             <button type="submit" disabled={!purchaseConsent || Boolean(checkoutPlan)} style={{ ...primaryBtn, width: "100%", padding: 14, fontSize: 15, marginTop: 13, opacity: purchaseConsent && !checkoutPlan ? 1 : 0.48, cursor: checkoutPlan ? "wait" : purchaseConsent ? "pointer" : "not-allowed" }}>
-              {checkoutPlan ? "جارٍ فتح صفحة الدفع…" : "الموافقة والمتابعة إلى الدفع"}
+              {checkoutPlan ? "جارٍ تسجيل الطلب…" : session?.access_token ? "تأكيد الطلب المسبق" : "تأكيد البريد وتسجيل الطلب"}
             </button>
             <button type="button" disabled={Boolean(checkoutPlan)} onClick={() => setPurchasePlan(null)} style={{ display: "block", margin: "9px auto 0", border: "none", background: "none", color: "rgba(36,27,77,0.58)", fontFamily: "inherit", fontWeight: 700, cursor: "pointer" }}>رجوع</button>
           </form>
         </div>
       )}
     </>
+  );
+
+  if (window.location.pathname.replace(/\/+$/, "") === "/preorders") return (
+    <div dir="rtl" style={shell}>
+      {css}
+      {accessOverlays}
+      <PreorderAdmin
+        session={session}
+        authReady={authReady}
+        onSignIn={() => setAuthOpen(true)}
+        color={C.cobalt}
+        ink={C.ink}
+        soft={C.bgSoft}
+      />
+    </div>
   );
 
   if (screen === "loading" || !progressStorageKey || loadedStorageKey !== progressStorageKey) return (
@@ -2184,7 +2198,7 @@ export default function PhosApp() {
             <div style={{ minHeight: "calc(100vh - 64px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 28, textAlign: "center", boxSizing: "border-box" }}>
               <Sparkle size={46} />
               <h2 style={{ fontSize: 24, fontWeight: 700, margin: "16px 0 18px", lineHeight: 1.6 }}>فيد فوس</h2>
-              <button onClick={() => setPaywall(true)} style={{ ...primaryBtn, width: "100%", maxWidth: 340, padding: 15, fontSize: 15.5 }}>اشترك في فوس، يبدأ من ١٩ ر.س</button>
+              <button onClick={() => setPaywall(true)} style={{ ...primaryBtn, width: "100%", maxWidth: 340, padding: 15, fontSize: 15.5 }}>احجز باقتك مسبقًا، بدون دفع الآن</button>
               <button onClick={() => setTab("train")} style={{ border: "none", background: "none", color: "rgba(36,27,77,0.55)", fontFamily: "inherit", fontWeight: 700, fontSize: 13, marginTop: 14, cursor: "pointer" }}>ابدأ التدريب</button>
             </div>
             <VisitorFooter />
@@ -2357,8 +2371,8 @@ export default function PhosApp() {
               <div style={{ background: `linear-gradient(135deg, ${C.cobalt}, ${C.cobaltDark})`, borderRadius: 22, padding: "20px 18px", color: "#fff", position: "relative", overflow: "hidden", boxShadow: "0 12px 30px rgba(27,58,200,0.2)" }}>
                 <div style={{ position: "absolute", width: 115, height: 115, borderRadius: "50%", background: "rgba(255,255,255,0.08)", left: -28, top: -50 }} />
                 <div style={{ position: "relative" }}>
-                  <div style={{ fontSize: 20, fontWeight: 700 }}>اختر باقتك</div>
-                  <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 3 }}>نفس المزايا، اختر المدة التي تناسبك.</div>
+                  <div style={{ fontSize: 20, fontWeight: 700 }}>الطلب المسبق</div>
+                  <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 3 }}>اختر باقتك الآن، وندعوك للدفع والتفعيل عند فتح الاشتراك في 2027.</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 13 }}>
                     {["تدريب بلا حدود", "شرح ذكي", "تقرير كامل", "مجتمع خاص"].map((feature) => (
                       <span key={feature} style={{ background: "rgba(255,255,255,0.14)", borderRadius: 999, padding: "5px 8px", fontSize: 10.5, fontWeight: 700 }}>{feature}</span>
@@ -2378,9 +2392,9 @@ export default function PhosApp() {
                 <div style={{ height: 1, background: C.bgSoft, margin: "14px 0 11px" }} />
                 <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5 }}>
                   <span style={{ width: 20, height: 20, borderRadius: "50%", background: C.bgSoft, color: C.cobalt, display: "grid", placeItems: "center", fontWeight: 700 }}>✓</span>
-                  دفعة واحدة · وفّر ٣٢٪
+                  الدفع لاحقًا · وفّر ٣٢٪
                 </div>
-                <button disabled={Boolean(checkoutPlan) || isPaid} onClick={() => beginCheckout("season")} style={{ ...primaryBtn, width: "100%", marginTop: "auto", padding: 13, fontSize: 14.5, borderRadius: 14, opacity: checkoutPlan || isPaid ? 0.55 : 1, cursor: checkoutPlan ? "wait" : isPaid ? "default" : "pointer" }}>{checkoutPlan === "season" ? "جارٍ التجهيز…" : isPaid ? (plan === "season" ? "اشتراكك الحالي" : "متاح بعد انتهاء اشتراكك") : "اختر باقة ٩٠ يومًا"}</button>
+                <button disabled={Boolean(checkoutPlan) || isPaid} onClick={() => beginPreorder("season")} style={{ ...primaryBtn, width: "100%", marginTop: "auto", padding: 13, fontSize: 14.5, borderRadius: 14, opacity: checkoutPlan || isPaid ? 0.55 : 1, cursor: checkoutPlan ? "wait" : isPaid ? "default" : "pointer" }}>{checkoutPlan === "season" ? "جارٍ التسجيل…" : isPaid ? (plan === "season" ? "اشتراكك الحالي" : "متاح بعد انتهاء اشتراكك") : "احجز باقة ٩٠ يومًا"}</button>
               </div>
 
               <div style={{ background: "rgba(255,255,255,0.76)", borderRadius: 22, padding: "18px 14px 15px", border: plan === "month" ? `2px solid ${C.cobalt}` : `1px solid ${C.bgSoft}`, position: "relative", minHeight: 300, display: "flex", flexDirection: "column" }}>
@@ -2389,14 +2403,14 @@ export default function PhosApp() {
                   <div style={{ fontWeight: 700, fontSize: 18 }}>٣٠ يومًا</div>
                   <div style={{ color: C.cobalt, fontWeight: 800, fontSize: 29, marginTop: 5 }}>١٩ <span style={{ fontSize: 12 }}>ر.س</span></div>
                 </div>
-                <div style={{ fontSize: 12, opacity: 0.6, marginTop: 5 }}>وصول كامل · دفعة واحدة</div>
-                <button disabled={Boolean(checkoutPlan) || isPaid} onClick={() => beginCheckout("month")} style={{ width: "100%", marginTop: "auto", padding: 12, borderRadius: 14, border: `2px solid ${C.cobalt}`, background: "transparent", color: C.cobalt, fontWeight: 700, fontFamily: "inherit", fontSize: 14, cursor: checkoutPlan ? "wait" : isPaid ? "default" : "pointer", opacity: checkoutPlan || isPaid ? 0.55 : 1 }}>{checkoutPlan === "month" ? "جارٍ التجهيز…" : isPaid ? (plan === "month" ? "اشتراكك الحالي" : "متاح بعد انتهاء اشتراكك") : "اختر باقة ٣٠ يومًا"}</button>
+                <div style={{ fontSize: 12, opacity: 0.6, marginTop: 5 }}>وصول كامل · الدفع لاحقًا</div>
+                <button disabled={Boolean(checkoutPlan) || isPaid} onClick={() => beginPreorder("month")} style={{ width: "100%", marginTop: "auto", padding: 12, borderRadius: 14, border: `2px solid ${C.cobalt}`, background: "transparent", color: C.cobalt, fontWeight: 700, fontFamily: "inherit", fontSize: 14, cursor: checkoutPlan ? "wait" : isPaid ? "default" : "pointer", opacity: checkoutPlan || isPaid ? 0.55 : 1 }}>{checkoutPlan === "month" ? "جارٍ التسجيل…" : isPaid ? (plan === "month" ? "اشتراكك الحالي" : "متاح بعد انتهاء اشتراكك") : "احجز باقة ٣٠ يومًا"}</button>
               </div>
 
               </div>
 
               {checkoutError && <div role="alert" style={{ color: C.bad, background: "#FFF1F2", borderRadius: 12, padding: "9px 11px", fontSize: 12.5, fontWeight: 700, marginTop: 9 }}>{checkoutError}</div>}
-              <div style={{ background: "rgba(255,255,255,0.5)", borderRadius: 13, padding: "10px 12px", fontSize: 11.5, opacity: 0.7, marginTop: 9, lineHeight: 1.7, textAlign: "center" }}>دفعة واحدة فقط، ولا يحدث أي تجديد تلقائي.</div>
+              <div style={{ background: "rgba(255,255,255,0.5)", borderRadius: 13, padding: "10px 12px", fontSize: 11.5, opacity: 0.7, marginTop: 9, lineHeight: 1.7, textAlign: "center" }}>الحجز مجاني الآن. لا يبدأ الوصول ولا يُطلب منك الدفع إلا بعد أن نرسل لك إشعار فتح الاشتراك.</div>
             </section>
 
           </div>
@@ -2448,7 +2462,7 @@ export default function PhosApp() {
             <Sparkle size={44} />
             <h3 style={{ fontSize: 19, fontWeight: 700, margin: "12px 0 8px" }}>أنهيت تدريبك المجاني اليوم ✦</h3>
             <p style={{ fontSize: 14, lineHeight: 1.9, opacity: 0.8, margin: "0 0 16px" }}>تقدمك محفوظ، وترجع لك أسئلة مجانية جديدة بكرة، أو افتح تدريبًا بلا حدود بالاشتراك.</p>
-            <button onClick={() => { setLimitHit(false); setPaywall(true); }} style={{ ...primaryBtn, width: "100%", padding: 14, fontSize: 15.5 }}>شوف الباقات، تبدأ من ١٩ ر.س</button>
+            <button onClick={() => { setLimitHit(false); setPaywall(true); }} style={{ ...primaryBtn, width: "100%", padding: 14, fontSize: 15.5 }}>احجز باقتك مسبقًا، بدون دفع الآن</button>
             <button onClick={() => { setLimitHit(false); setTab("lib"); }} style={{ border: "none", background: "none", color: "rgba(36,27,77,0.55)", fontFamily: "inherit", fontWeight: 700, fontSize: 13, marginTop: 10, cursor: "pointer" }}>أكمل في المرجع لحين بكرة</button>
           </div>
         </div>
@@ -2456,4 +2470,5 @@ export default function PhosApp() {
     </div>
   );
 }
+
 

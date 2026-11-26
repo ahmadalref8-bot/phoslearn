@@ -137,7 +137,7 @@ function AboutPage() {
   );
 }
 
-function PlanCard({ title, price, period, featured = false }) {
+function PlanCard({ title, price, featured = false }) {
   const features = ["تدريب بلا حدود", "فيد تكيفي", "شرح ذكي", "تقرير أداء كامل", "مجتمع المشتركين"];
   return (
     <article style={{
@@ -163,7 +163,7 @@ function PlanCard({ title, price, period, featured = false }) {
           <strong style={{ fontSize: 38, lineHeight: 1, color: featured ? "#fff" : COLORS.cobalt }}>{price}</strong>
           <span style={{ fontSize: 14, fontWeight: 700 }}>ر.س</span>
         </div>
-        <div style={{ fontSize: 12, marginTop: 7, opacity: featured ? .75 : .6 }}>دفعة واحدة مقابل {period} من الوصول</div>
+        <div style={{ fontSize: 12, marginTop: 7, opacity: featured ? .75 : .6 }}>السعر عند التفعيل لاحقًا · الطلب المسبق مجاني</div>
 
         <div style={{ height: 1, background: featured ? "rgba(255,255,255,.18)" : COLORS.bgSoft, margin: "18px 0 14px" }} />
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 9 }}>
@@ -185,7 +185,7 @@ function PlanCard({ title, price, period, featured = false }) {
           textAlign: "center",
           textDecoration: "none",
           fontWeight: 700,
-        }}>اختر هذه الباقة</a>
+        }}>احجز هذه الباقة مسبقًا</a>
       </div>
     </article>
   );
@@ -205,29 +205,29 @@ function PricingPage() {
       }}>
         <div style={{ position: "absolute", width: 180, height: 180, borderRadius: "50%", background: "rgba(255,255,255,.07)", left: -45, top: -80 }} />
         <div style={{ position: "relative" }}>
-          <div style={{ display: "inline-block", background: "rgba(255,255,255,.14)", borderRadius: 999, padding: "5px 11px", fontSize: 12, fontWeight: 700 }}>باقات بسيطة وواضحة</div>
-          <h1 style={{ color: "#fff", marginTop: 11, marginBottom: 7 }}>اختر مدة فوس المناسبة لك</h1>
-          <p style={{ margin: 0, maxWidth: 610, opacity: .84 }}>نفس المزايا في الباقتين. الفرق فقط في المدة والسعر.</p>
+          <div style={{ display: "inline-block", background: "rgba(255,255,255,.14)", borderRadius: 999, padding: "5px 11px", fontSize: 12, fontWeight: 700 }}>الطلب المسبق مفتوح</div>
+          <h1 style={{ color: "#fff", marginTop: 11, marginBottom: 7 }}>احجز مدة فوس المناسبة لك</h1>
+          <p style={{ margin: 0, maxWidth: 610, opacity: .84 }}>اختر باقتك الآن بدون دفع، وسنراسلك عند فتح الاشتراك والتفعيل في 2027.</p>
         </div>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(245px, 1fr))", gap: 16, alignItems: "stretch" }}>
-        <PlanCard title="30 يومًا" price="19" period="30 يومًا" />
-        <PlanCard title="90 يومًا" price="39" period="90 يومًا" featured />
+        <PlanCard title="30 يومًا" price="19" />
+        <PlanCard title="90 يومًا" price="39" featured />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 18 }}>
         <div style={{ background: "#FAF8FF", border: `1px solid ${COLORS.bgSoft}`, borderRadius: 16, padding: "14px 15px" }}>
-          <div style={{ color: COLORS.cobalt, fontWeight: 700, fontSize: 14 }}>الدفع</div>
-          <p style={{ margin: "4px 0 0", fontSize: 12.5, lineHeight: 1.8 }}>يُحصّل السعر مرة واحدة فقط عند الشراء، ولا يحدث أي تجديد تلقائي.</p>
+          <div style={{ color: COLORS.cobalt, fontWeight: 700, fontSize: 14 }}>الحجز الآن</div>
+          <p style={{ margin: "4px 0 0", fontSize: 12.5, lineHeight: 1.8 }}>لا يوجد دفع في الطلب المسبق. نسجل اختيارك ونتواصل معك عند فتح الاشتراك.</p>
         </div>
         <div style={{ background: "#FAF8FF", border: `1px solid ${COLORS.bgSoft}`, borderRadius: 16, padding: "14px 15px" }}>
-          <div style={{ color: COLORS.cobalt, fontWeight: 700, fontSize: 14 }}>انتهاء المدة</div>
-          <p style={{ margin: "4px 0 0", fontSize: 12.5, lineHeight: 1.8 }}>تبقى المزايا فعالة حتى نهاية المدة المدفوعة، ثم يعود الحساب للخطة المجانية.</p>
+          <div style={{ color: COLORS.cobalt, fontWeight: 700, fontSize: 14 }}>بدء المدة</div>
+          <p style={{ margin: "4px 0 0", fontSize: 12.5, lineHeight: 1.8 }}>لا تبدأ مدة 30 أو 90 يومًا بالحجز؛ تبدأ فقط بعد الدفع والتفعيل لاحقًا.</p>
         </div>
       </div>
 
-      <p style={{ background: "#FFF8E8", borderRadius: 14, padding: 14, fontSize: 12.5, lineHeight: 1.8, marginTop: 12 }}>لا تُحفظ وسيلة الدفع ولا يحدث خصم لاحق تلقائي. راجع <a href="/refund-policy">سياسة المدفوعات والاسترداد</a> و<a href="/terms">الشروط والأحكام</a>.</p>
+      <p style={{ background: "#FFF8E8", borderRadius: 14, padding: 14, fontSize: 12.5, lineHeight: 1.8, marginTop: 12 }}>الطلب المسبق مجاني وغير ملزم بالشراء. عند فتح الدفع ستختار بنفسك إن كنت تريد إكمال الاشتراك. راجع <a href="/privacy">سياسة الخصوصية</a> و<a href="/terms">الشروط والأحكام</a>.</p>
     </>
   );
 }
@@ -236,13 +236,14 @@ function PrivacyPage() {
   return (
     <>
       <h1>سياسة الخصوصية</h1>
-      <p>آخر تحديث: 15 أكتوبر 2026. توضح هذه السياسة كيف يتعامل فوس مع بياناتك عند استخدام الموقع والخدمة.</p>
+      <p>آخر تحديث: 26 نوفمبر 2026. توضح هذه السياسة كيف يتعامل فوس مع بياناتك عند استخدام الموقع والخدمة.</p>
       <Section title="المتحكم في البيانات">
         <p>المتحكم في البيانات ومالك النشاط هو احمد عبدالعزيز احمد الرفاعي (Ahmed abdulaziz alrefaei)، وتشغَّل الخدمة باسم «فوس». للتواصل بشأن الخصوصية: <SupportContact />.</p>
       </Section>
       <Section title="البيانات التي نعالجها">
         <Bullets>
           <li>بيانات الحساب والاشتراك، مثل البريد الإلكتروني والاسم الأول واسم العائلة ورقم الجوال ومعرّف المستخدم.</li>
+          <li>اختيارك في الطلب المسبق وتاريخ تسجيله، حتى نراسلك عند فتح الاشتراك.</li>
           <li>بيانات التعلّم، مثل الإجابات والتقدم والدقة والمحتوى المحفوظ.</li>
           <li>بيانات العملية المالية اللازمة للتحقق من حالة الاشتراك، مثل رقم العملية والمبلغ والحالة. لا يستقبل فوس أرقام بطاقتك الكاملة؛ تُدخل بيانات الدفع لدى بوابة الدفع.</li>
           <li>الأسئلة والسياق الذي ترسله إلى ميزة الشرح الذكي لتوليد الإجابة.</li>
@@ -251,7 +252,7 @@ function PrivacyPage() {
         </Bullets>
       </Section>
       <Section title="الأغراض والأساس النظامي">
-        <p>نعالج البيانات لتنفيذ عقد الخدمة معك، بما يشمل إنشاء الحساب وحفظ التقدم وتقديم المحتوى والتحقق من الدفع ومدة الوصول. ونعالج ما يلزم لحماية الخدمة ومكافحة الاحتيال والوفاء بالالتزامات النظامية. عندما يتطلب نوع من المعالجة موافقتك نعتمد على موافقتك، ويمكنك سحبها للمستقبل دون أن يؤثر ذلك في مشروعية المعالجة السابقة.</p>
+        <p>نعالج البيانات لإنشاء الحساب وحفظ التقدم وتقديم المحتوى والتحقق من الدفع ومدة الوصول. وإذا سجلت طلبًا مسبقًا، نعالج بيانات التواصل واختيار الباقة بناءً على موافقتك لنراسلك عند فتح الاشتراك؛ ويمكنك سحب هذه الموافقة للمستقبل دون أن يؤثر ذلك في مشروعية المعالجة السابقة. ونعالج ما يلزم لحماية الخدمة ومكافحة الاحتيال والوفاء بالالتزامات النظامية.</p>
       </Section>
       <Section title="الجهات المستلمة والنقل خارج المملكة">
         <p>قد نشارك القدر اللازم مع Supabase لقاعدة البيانات وتسجيل الدخول، ومزوّد الدفع الإلكتروني لمعالجة الدفعة الواحدة، وVercel للاستضافة، ومزوّد الذكاء الاصطناعي لتوليد الشرح. لا يحفظ فوس وسيلة الدفع لهذا الشراء. قد تكون بعض هذه الجهات أو أنظمتها خارج المملكة العربية السعودية؛ وعند حدوث نقل دولي نتعامل معه وفق المتطلبات النظامية والضمانات المتاحة. لا نبيع بياناتك الشخصية.</p>
@@ -273,7 +274,7 @@ function TermsPage() {
   return (
     <>
       <h1>الشروط والأحكام</h1>
-      <p>آخر تحديث: 15 أكتوبر 2026. باستخدام فوس أو شراء إحدى باقاته، فإنك توافق على هذه الشروط.</p>
+      <p>آخر تحديث: 26 نوفمبر 2026. باستخدام فوس أو تسجيل طلب مسبق أو شراء إحدى باقاته، فإنك توافق على هذه الشروط.</p>
       <Section title="طبيعة الخدمة">
         <p>فوس خدمة تعليمية رقمية مساندة للاستعداد لاختبار القدرات الكمي، ولا يضمن درجة أو نتيجة بعينها. قد تتغير طريقة عرض المحتوى أو تتطور بعض المزايا مع الحفاظ على جوهر الخدمة المدفوعة.</p>
       </Section>
@@ -284,6 +285,9 @@ function TermsPage() {
           <li>يعرض فوس السعر والمدة ويطلب موافقة صريحة قبل الانتقال إلى الدفع.</li>
           <li>لا تُحفظ وسيلة الدفع ولا تتجدد الباقة تلقائيًا.</li>
         </Bullets>
+      </Section>
+      <Section title="الطلب المسبق">
+        <p>الطلب المسبق يسجل رغبتك واختيارك فقط، ولا يخصم أي مبلغ ولا يفعّل الباقة ولا يلزمك بالشراء. نتواصل معك عبر البريد المرتبط بالحساب أو رقم الجوال عند فتح الاشتراك في 2027، وتبدأ مدة الوصول فقط إذا اخترت الدفع وتم تأكيد العملية والتفعيل.</p>
       </Section>
       <Section title="انتهاء مدة الوصول">
         <p>يبدأ الوصول بعد تأكيد الدفع ويستمر للمدة المختارة. عند انتهائها يعود الحساب إلى الخطة المجانية دون أي خصم جديد، ويمكن للعميل شراء مدة جديدة يدويًا إذا أراد.</p>
@@ -375,4 +379,5 @@ export default function PublicPage({ pathname = window.location.pathname }) {
     </div>
   );
 }
+
 
