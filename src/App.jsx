@@ -911,6 +911,7 @@ export default function PhosApp() {
   const [chapter, setChapter] = useState("الكل");
   const [loadedStorageKey, setLoadedStorageKey] = useState("");
   const [paywall, setPaywall] = useState(false);
+  const [plansRequested, setPlansRequested] = useState(() => new URLSearchParams(window.location.search).get("plans") === "1");
   const [authOpen, setAuthOpen] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const [purchasePlan, setPurchasePlan] = useState(null);
@@ -1128,10 +1129,15 @@ export default function PhosApp() {
   useEffect(() => {
     const current = new URL(window.location.href);
     if (current.searchParams.get("plans") !== "1") return;
-    setPaywall(true);
     current.searchParams.delete("plans");
     window.history.replaceState({}, "", current.pathname + current.search + current.hash);
   }, []);
+
+  useEffect(() => {
+    if (!plansRequested || !progressStorageKey || loadedStorageKey !== progressStorageKey) return;
+    setPaywall(true);
+    setPlansRequested(false);
+  }, [plansRequested, progressStorageKey, loadedStorageKey]);
 
   useEffect(() => {
     if (!authReady) return;
